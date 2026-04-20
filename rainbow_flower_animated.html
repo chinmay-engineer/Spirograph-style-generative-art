@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Rainbow String Art Flower</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: #000;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      font-family: 'Courier New', monospace;
+      color: #fff;
+    }
+
+    h1 {
+      font-size: 1rem;
+      letter-spacing: 0.35em;
+      text-transform: uppercase;
+      color: #555;
+      margin-bottom: 18px;
+    }
+
+    canvas {
+      display: block;
+      border-radius: 50%;
+      box-shadow: 0 0 80px rgba(255,255,255,0.04);
+    }
+
+    .controls {
+      margin-top: 26px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 18px;
+      justify-content: center;
+      max-width: 600px;
+    }
+
+    .control-group {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .control-group label {
+      font-size: 10px;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: #555;
+    }
+
+    .val {
+      font-size: 15px;
+      font-weight: bold;
+      color: #ddd;
+      min-width: 38px;
+      text-align: center;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      width: 120px;
+      height: 2px;
+      background: #222;
+      border-radius: 2px;
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 13px;
+      height: 13px;
+      background: #fff;
+      border-radius: 50%;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+
+    input[type="range"]::-webkit-slider-thumb:hover {
+      background: #aef;
+    }
+
+    .buttons {
+      margin-top: 20px;
+      display: flex;
+      gap: 12px;
+    }
+
+    button {
+      padding: 9px 26px;
+      background: transparent;
+      border: 1px solid #333;
+      color: #777;
+      font-family: 'Courier New', monospace;
+      font-size: 11px;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      cursor: pointer;
+      border-radius: 2px;
+      transition: all 0.2s;
+    }
+
+    button:hover { border-color: #666; color: #fff; }
+    button.active { border-color: #aef; color: #aef; }
+  </style>
+</head>
+<body>
+
+  <h1>String Art Flower</h1>
+  <canvas id="canvas"></canvas>
+
+  <div class="controls">
+    <div class="control-group">
+      <label>Petals</label>
+      <span class="val" id="pv">16</span>
+      <input type="range" id="petals" min="4" max="30" value="16">
+    </div>
+    <div class="control-group">
+      <label>Rings</label>
+      <span class="val" id="rv">18</span>
+      <input type="range" id="rings" min="4" max="40" value="18">
+    </div>
+    <div class="control-group">
+      <label>Size</label>
+      <span class="val" id="sv">150</span>
+      <input type="range" id="size" min="60" max="220" value="150">
+    </div>
+    <div class="control-group">
+      <label>Line Width</label>
+      <span class="val" id="lv">0.8</span>
+      <input type="range" id="lwidth" min="1" max="30" value="8">
+    </div>
+    <div class="control-group">
+      <label>Spin Speed</label>
+      <span class="val" id="spv">1.0</span>
+      <input type="range" id="speed" min="1" max="50" value="10">
+    </div>
+    <div class="control-group">
+      <label>Color Speed</label>
+      <span class="val" id="cv">1.0</span>
+      <input type="range" id="cspeed" min="1" max="50" value="10">
+    </div>
+  </div>
+
+  <div class="buttons">
+    <button id="toggleBtn" class="active">⏸ Pause</button>
+    <button id="dirBtn">↻ Direction</button>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+
+    let rotation = 0;
+    let hueOffset = 0;
+    let animating = true;
+    let direction = 1;
+    let rafId = null;
+
+    function setSize() {
+      const s = Math.min(460, window.innerWidth - 40);
+      canvas.width = s;
+      canvas.height = s;
+    }
+
+    function hsvToRgb(h, s, v) {
+      h = ((h % 1) + 1) % 1;
+      const i = Math.floor(h * 6);
+      const f = h * 6 - i;
+      const p = v * (1 - s);
+      const q = v * (1 - f * s);
+      const t = v * (1 - (1 - f) * s);
+      let r, g, b;
+      switch (i % 6) {
+        case 0: r=v; g=t; b=p; break;
+        case 1: r=q; g=v; b=p; break;
+        case 2: r=p; g=v; b=t; break;
+        case 3: r=p; g=q; b=v; break;
+        case 4: r=t; g=p; b=v; break;
+        case 5: r=v; g=p; b=q; break;
+      }
+      return `rgb(${Math.round(r*255)},${Math.round(g*255)},${Math.round(b*255)})`;
+    }
+
+    function getVal(id) { return parseFloat(document.getElementById(id).value); }
+
+    function draw() {
+      const numPetals = Math.round(getVal('petals'));
+      const numRings  = Math.round(getVal('rings'));
+      const radius    = Math.round(getVal('size'));
+      const lineWidth = getVal('lwidth') / 10;
+
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const cx = canvas.width / 2;
+      const cy = canvas.height / 2;
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(rotation);
+      ctx.translate(-cx, -cy);
+
+      let h = hueOffset;
+
+      for (let i = 0; i < numPetals; i++) {
+        for (let j = 0; j < numRings; j++) {
+          const color = hsvToRgb(h, 1, 1);
+          h += 0.005;
+
+          const angle = (i / numPetals) * Math.PI * 2;
+          const r = radius - j * (radius / (numRings + 4));
+
+          for (let side = 0; side < 2; side++) {
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.rotate(angle + side * Math.PI);
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.bezierCurveTo(
+              r * 0.55, -r * 0.28,
+              r,        -r * 0.08,
+              r,         0
+            );
+            ctx.bezierCurveTo(
+              r,         r * 0.08,
+              r * 0.55,  r * 0.28,
+              0,         0
+            );
+            ctx.strokeStyle = color;
+            ctx.lineWidth = lineWidth;
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+      }
+
+      ctx.restore();
+
+      // Center dot
+      ctx.beginPath();
+      ctx.arc(cx, cy, 5, 0, Math.PI * 2);
+      ctx.fillStyle = '#050505';
+      ctx.fill();
+    }
+
+    function animate() {
+      const spinSpeed  = getVal('speed') / 1000;
+      const colorSpeed = getVal('cspeed') / 10000;
+
+      rotation  += direction * spinSpeed;
+      hueOffset += colorSpeed;
+
+      draw();
+      rafId = requestAnimationFrame(animate);
+    }
+
+    function startAnim() {
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(animate);
+    }
+
+    function stopAnim() {
+      if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+    }
+
+    // Sliders
+    function bindSlider(id, displayId, fmt) {
+      document.getElementById(id).addEventListener('input', function() {
+        document.getElementById(displayId).textContent = fmt ? fmt(this.value) : this.value;
+        if (!animating) draw();
+      });
+    }
+
+    bindSlider('petals', 'pv');
+    bindSlider('rings',  'rv');
+    bindSlider('size',   'sv');
+    bindSlider('lwidth', 'lv',    v => (parseInt(v)/10).toFixed(1));
+    bindSlider('speed',  'spv',   v => (parseInt(v)/10).toFixed(1));
+    bindSlider('cspeed', 'cv',    v => (parseInt(v)/10).toFixed(1));
+
+    // Buttons
+    document.getElementById('toggleBtn').addEventListener('click', function() {
+      animating = !animating;
+      if (animating) {
+        this.textContent = '⏸ Pause';
+        this.classList.add('active');
+        startAnim();
+      } else {
+        this.textContent = '▶ Play';
+        this.classList.remove('active');
+        stopAnim();
+        draw();
+      }
+    });
+
+    document.getElementById('dirBtn').addEventListener('click', function() {
+      direction *= -1;
+      this.textContent = direction === 1 ? '↻ Direction' : '↺ Direction';
+    });
+
+    window.addEventListener('resize', () => { setSize(); draw(); });
+
+    setSize();
+    startAnim();
+  </script>
+</body>
+</html>
